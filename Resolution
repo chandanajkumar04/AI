@@ -1,0 +1,68 @@
+from itertools import combinations
+# Variables allowed in the knowledge base variables = ['x', 'y', 'z']
+
+# Separate predicate and argument def split_literal(literal):
+predicate, argument = literal.split('(') argument = argument[:-1]
+return predicate, argument
+
+# Negate a literal def negate(literal):
+if literal.startswith('~'): return literal[1:]
+return '~' + literal
+
+# Replace a variable with a constant or variable def substitute(clause, variable, value):
+result = set()
+for literal in clause:
+predicate, argument = split_literal(literal) if argument == variable:
+argument = value
+
+result.add(predicate + '(' + argument + ')') return result
+
+# Resolve two clauses def resolve(c1, c2):
+resolvents = [] for l1 in c1:
+for l2 in c2:
+
+p1, a1 = split_literal(l1) p2, a2 = split_literal(l2)
+
+# Check for complementary predicates if p1 != negate(p2):
+continue
+
+# Remove complementary literals remaining1 = c1 - {l1} remaining2 = c2 - {l2}
+
+# Perform unification
+
+if a1 == a2: pass
+elif a1 in variables: remaining1 = substitute(
+remaining1, a1, a2
+)
+elif a2 in variables: remaining2 = substitute(
+remaining2, a2, a1
+)
+else:
+continue
+# Combine remaining literals new_clause = remaining1 | remaining2
+resolvents.append(new_clause) return resolvents
+# Resolution algorithm def resolution(kb, query):
+# Add negated query kb.append({negate(query)})
+while True: new_clauses = []
+# Select every possible pair of clauses for c1, c2 in combinations(kb, 2):
+
+results = resolve(c1, c2) for clause in results:
+print(c1, "+", c2, "=>", clause)
+
+# Empty clause means contradiction if not clause:
+return True
+
+if clause not in new_clauses: new_clauses.append(clause)
+# Check if any new clauses were generated added = False
+for clause in new_clauses: if clause not in kb:
+kb.append(clause) added = True
+if not added: return False
+
+
+# User input kb = []
+
+n = int(input("Enter number of clauses: ")) for i in range(n):
+clause = input("Enter clause: ") kb.append(set(clause.split()))
+query = input("Enter query: ") if resolution(kb, query):
+print("Query is proved") else:
+print("Query cannot be proved")
