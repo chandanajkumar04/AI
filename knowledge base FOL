@@ -1,0 +1,152 @@
+from dataclasses import dataclass from itertools import product
+from typing import Dict, List, Optional, Set, Union
+
+# --- 1. Term & Rule Representations ---@dataclass(frozen=True)
+class Variable: name: str
+def  repr (self) -> str: return self.name
+
+@dataclass(frozen=True) class Constant:
+name: str
+def  repr (self) -> str: return self.name
+
+@dataclass(frozen=True) class Compound:
+op: str args: tuple
+def  init (self, op: str, args: List["Term"]): object. setattr (self, "op", op)
+object.  setattr  (self, "args", tuple(args))
+def   repr  (self) -> str:
+args_str = ", ".join(map(str, self.args)) return f"{self.op}({args_str})"
+
+Term = Union[Variable, Constant, Compound] Substitution = Dict[Variable, Term]
+
+
+@dataclass(frozen=True) class DefiniteClause:
+"""Represents a Horn clause: premises[0] ^ premises[1] ^ ... -> head"""
+
+premises: tuple head: Compound
+ 
+def  init (self, premises: List[Compound], head: Compound): object. setattr (self, "premises", tuple(premises))
+object.  setattr  (self, "head", head)
+def  repr (self) -> str: if not self.premises:
+return str(self.head)
+lhs = " ∧ ".join(map(str, self.premises)) return f"{lhs} => {self.head}"
+
+
+# --- 2. Unification Engine ---
+def apply_subst(term: Term, theta: Substitution) -> Term: if isinstance(term, Variable) and term in theta:
+return apply_subst(theta[term], theta) if isinstance(term, Compound):
+return Compound(term.op, [apply_subst(arg, theta) for arg in term.args]) return term
+
+
+def occurs_check(var: Variable, term: Term, theta: Substitution) -> bool: term = apply_subst(term, theta)
+if var == term: return True
+if isinstance(term, Compound):
+return any(occurs_check(var, arg, theta) for arg in term.args) return False
+
+
+def unify_var(
+var: Variable, x: Term, theta: Substitution
+) -> Optional[Substitution]: if var in theta:
+return unify(theta[var], x, theta)
+if isinstance(x, Variable) and x in theta: return unify(var, theta[x], theta)
+if occurs_check(var, x, theta): return None
+new_theta = theta.copy() new_theta[var] = x return new_theta
+
+
+def unify(
+x: Term, y: Term, theta: Optional[Substitution] = None
+) -> Optional[Substitution]:
+ 
+if theta is None: theta = {}
+if x == y: return theta
+if isinstance(x, Variable): return unify_var(x, y, theta)
+if isinstance(y, Variable): return unify_var(y, x, theta)
+if isinstance(x, Compound) and isinstance(y, Compound): if x.op != y.op or len(x.args) != len(y.args):
+return None
+for arg_x, arg_y in zip(x.args, y.args): theta = unify(arg_x, arg_y, theta)
+if theta is None: return None
+return theta return None
+
+# --- 3. Forward Chaining Helpers ---
+def get_variables(term: Term) -> Set[Variable]: if isinstance(term, Variable):
+return {term}
+if isinstance(term, Compound): vars_found = set()
+for arg in term.args: vars_found.update(get_variables(arg))
+return vars_found return set()
+
+def standardize_variables(rule: DefiniteClause, counter: int) -> DefiniteClause: """Renames variables in a rule (e.g., x -> x_1) to prevent naming collisions.""" all_vars = get_variables(rule.head)
+for p in rule.premises: all_vars.update(get_variables(p))
+theta: Substitution = {v: Variable(f"{v.name}_{counter}") for v in all_vars} new_premises = [apply_subst(p, theta) for p in rule.premises]
+new_head = apply_subst(rule.head, theta)
+return DefiniteClause(new_premises, new_head)
+
+def fol_fc_ask(
+facts: Set[Compound], rules: List[DefiniteClause], query: Compound
+) -> Optional[Substitution]: """
+ 
+Forward Chaining algorithm for First-Order Logic.
+Returns a substitution proving `query`, or None if unprovable. """
+# Check if query is already satisfied by initial facts for fact in facts:
+theta = unify(fact, query) if theta is not None:
+return theta
+step = 0 while True:
+new_facts: Set[Compound] = set() step += 1
+print(f"--- Iteration {step} ---")
+for idx, rule in enumerate(rules):
+std_rule = standardize_variables(rule, step * 100 + idx)
+# Match each premise against known facts candidate_matches = []
+for premise in std_rule.premises: matches = [
+fact
+for fact in facts
+if fact.op == premise.op
+and len(fact.args) == len(premise.args)
+]
+candidate_matches.append(matches)
+# Test all combinations of matching facts for the rule's premises for fact_combo in product(*candidate_matches):
+theta: Optional[Substitution] = {}
+for premise, fact in zip(std_rule.premises, fact_combo): theta = unify(premise, fact, theta)
+if theta is None: break
+if theta is not None:
+inferred = apply_subst(std_rule.head, theta)
+if inferred not in facts and inferred not in new_facts: print(f" Inferred: {inferred} (via {rule})") new_facts.add(inferred)
+# Check if the newly inferred fact satisfies the query query_theta = unify(inferred, query)
+if query_theta is not None: return query_theta
+ 
+if not new_facts:
+return None # Fixed point reached; no more facts can be derived facts.update(new_facts)
+# --- 4. Knowledge Base & Query Execution ---if  name	== " main ":
+# Variables
+x, y, z = Variable("x"), Variable("y"), Variable("z")
+# Constants
+west = Constant("West") nono = Constant("Nono") m1 = Constant("M1")
+america = Constant("America")
+# Initial Facts (Atomic Sentences) facts: Set[Compound] = {
+Compound("American", [west]), Compound("Enemy", [nono, america]), Compound("Owns", [nono, m1]),
+Compound("Missile", [m1]),
+}
+# Inference Rules (Definite Clauses) rules: List[DefiniteClause] = [
+# 1. American(x) ^ Weapon(y) ^ Sells(x, y, z) ^ Hostile(z) => Criminal(x) DefiniteClause(
+[
+Compound("American", [x]),
+Compound("Weapon", [y]),
+Compound("Sells", [x, y, z]),
+Compound("Hostile", [z]),
+],
+Compound("Criminal", [x]),
+),
+# 2. Missile(x) ^ Owns(Nono, x) => Sells(West, x, Nono) DefiniteClause(
+[Compound("Missile", [x]), Compound("Owns", [nono, x])], Compound("Sells", [west, x, nono]),
+),
+# 3. Missile(x) => Weapon(x)
+DefiniteClause([Compound("Missile", [x])], Compound("Weapon", [x])), # 4. Enemy(x, America) => Hostile(x)
+DefiniteClause(
+ 
+[Compound("Enemy", [x, america])], Compound("Hostile", [x])
+),
+]
+# Query: Is Colonel West a criminal? query = Compound("Criminal", [west])
+print("Initial Facts:") for f in facts:
+print(f" {f}")
+print(f"\nTarget Query: {query}\n")
+result = fol_fc_ask(facts, rules, query) print(
+f"\nProof Result: {'PROVED ' + str(result) if result is not None else 'FAILED'}"
+)
