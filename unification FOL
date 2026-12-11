@@ -1,0 +1,93 @@
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Union
+
+
+# --- Term Representations ---@dataclass(frozen=True) class Variable:
+name: str
+
+def  repr (self) -> str: return self.name
+
+
+@dataclass(frozen=True) class Constant:
+name: str
+
+def  repr (self) -> str: return self.name
+
+
+@dataclass(frozen=True) class Compound:
+op: str args: tuple
+
+def  init (self, op: str, args: List["Term"]): object. setattr (self, "op", op)
+
+object.  setattr  (self, "args", tuple(args))
+
+def   repr  (self) -> str:
+args_str = ", ".join(map(str, self.args)) return f"{self.op}({args_str})"
+
+
+Term = Union[Variable, Constant, Compound] Substitution = Dict[Variable, Term]
+
+
+# --- Core Unification Functions ---
+def apply_subst(term: Term, theta: Substitution) -> Term: """Recursively applies existing substitutions to a term.""" if isinstance(term, Variable) and term in theta:
+return apply_subst(theta[term], theta) if isinstance(term, Compound):
+return Compound(term.op, [apply_subst(arg, theta) for arg in term.args]) return term
+
+
+def occurs_check(var: Variable, term: Term, theta: Substitution) -> bool: """Checks if `var` appears anywhere inside `term` to avoid infinite loops.""" term = apply_subst(term, theta)
+if var == term: return True
+if isinstance(term, Compound):
+return any(occurs_check(var, arg, theta) for arg in term.args) return False
+
+
+def unify_var(
+var: Variable, x: Term, theta: Substitution
+) -> Optional[Substitution]:
+"""Unifies a variable with another term.""" if var in theta:
+return unify(theta[var], x, theta)
+if isinstance(x, Variable) and x in theta: return unify(var, theta[x], theta)
+if occurs_check(var, x, theta):
+return None # Failure: cyclic substitution (e.g., x = f(x))
+
+new_theta = theta.copy() new_theta[var] = x return new_theta
+ 
+def unify(
+x: Term, y: Term, theta: Optional[Substitution] = None
+) -> Optional[Substitution]: """
+Returns the Most General Unifier (MGU) for terms `x` and `y`, or None if they cannot be unified.
+"""
+if theta is None: theta = {}
+
+if x == y: return theta
+if isinstance(x, Variable): return unify_var(x, y, theta)
+if isinstance(y, Variable): return unify_var(y, x, theta)
+if isinstance(x, Compound) and isinstance(y, Compound): if x.op != y.op or len(x.args) != len(y.args):
+return None
+for arg_x, arg_y in zip(x.args, y.args): theta = unify(arg_x, arg_y, theta)
+if theta is None: return None
+return theta
+
+return None # Failure: mismatched constants or incompatible types
+
+
+# --- Example Usage ---
+if  name	== " main ": # Variables & Constants
+x, y, z = Variable("x"), Variable("y"), Variable("z") john = Constant("John")
+
+# Example 1: Standard Unification
+# Knows(John, x) and Knows(y, Mother(y)) expr1 = Compound("Knows", [john, x])
+expr2 = Compound("Knows", [y, Compound("Mother", [y])])
+
+mgu = unify(expr1, expr2) print(f"Expr 1: {expr1}")
+print(f"Expr 2: {expr2}")
+print(f"MGU:	{mgu}\n")
+# Output: {y: John, x: Mother(y)} -> resolving chains gives x = Mother(John)
+
+# Example 2: Occurs Check Failure # P(x) and P(f(x))
+ 
+expr3 = Compound("P", [x])
+expr4 = Compound("P", [Compound("f", [x])])
+
+print(f"Expr 3: {expr3}")
+print(f"Expr 4: {expr4}")
+print(f"MGU:	{unify(expr3, expr4)}") # Output: None 
