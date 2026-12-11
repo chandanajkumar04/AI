@@ -1,0 +1,15 @@
+from itertools import product
+def implies(p, q): return not p or q
+def entails(symbols, kb, query):
+for values in product([False, True], repeat=len(symbols)): model = dict(zip(symbols, values))
+# Evaluate knowledge base and query
+kb_value = eval(kb, {" builtins ": {}, "implies": implies}, model) query_value = eval(query, {"  builtins  ": {}, "implies": implies}, model)
+if kb_value and not query_value:
+
+return False return True
+
+# User input
+symbols = input("Enter symbols: ").split() kb = input("Enter knowledge base: ") query = input("Enter query: ")
+if entails(symbols, kb, query): print("KB entails the query")
+else:
+print("KB does not entail the query")
